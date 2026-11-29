@@ -1,0 +1,2 @@
+bluesky-gym==0.2.0
+numpy>=1.26,<3

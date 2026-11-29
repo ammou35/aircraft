@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlueSky | MVP vs MPPI vs PPO/SAC</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1422;color:#e8f0fb;font:14px system-ui,sans-serif}
+header{padding:22px 3vw;border-bottom:1px solid #263b54}h1{margin:0;font-size:23px}p{color:#acbfd7}
+main{max-width:1800px;padding:18px 3vw;margin:auto}button,select{border:1px solid #527197;background:#203650;color:white;border-radius:7px;padding:8px;cursor:pointer}
+button.active{background:#14557a}input{accent-color:#6eceff}#controls{display:flex;gap:13px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+#scrub{min-width:160px;flex:1}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.panel{padding:13px;border:1px solid #2d445e;border-radius:11px;background:#122235;min-width:0}
+.panel h2{font-size:17px;margin:0 0 6px}.metrics{color:#bacce0;font-size:12px;min-height:40px}
+canvas{background:#0c192a;border:1px solid #324960;border-radius:6px;width:100%;display:block;cursor:crosshair}
+.mainplot{aspect-ratio:1.25}.preview{aspect-ratio:2.7;margin-top:8px}
+.note{color:#93abc6;font-size:11px;margin:7px 0}.details{font-size:12px;line-height:1.7;min-height:65px;margin-top:8px}
+.empty{display:grid;place-items:center;min-height:360px;text-align:center;color:#a6b9ce;padding:25px}
+@media(max-width:950px){.grid{grid-template-columns:1fr}}
+</style></head>
+<body><header><h1>Air traffic conflict resolution</h1><p>HorizontalCREnv-v0 · ownship KL001 · identical initial traffic · native reward and metrics for all · MPPI and PPO/SAC act through the Gym action (±45° every 50 s); MVP is BlueSky's native ASAS</p></header>
+<main><div id="controls"><button id="play">▶ Play</button><button id="restart">↺</button>
+<button id="horizontal" class="active">Map main view</button><button id="vertical">Separation main view</button>
+<label>Aircraft <select id="aircraft"></select></label><label>Speed <select id="speed"><option value="1">×1</option><option value="10">×10</option><option value="20" selected>×20</option><option value="50">×50</option></select></label>
+<input id="scrub" type="range" min="0" max="300" step="1" value="0"><strong id="clock">0 s</strong></div>
+<div class="grid" id="grid"></div><p>Simulation time is shown, not computation speed. Separation = native HorizontalCR distance from KL001 to its closest intruder (kwikqdrdist, NM); dashed line = 5 NM.</p>
+</main><script>
+const data=/*DATA*/;
+const policies=['MVP','MPPI','RL'], names={MVP:'Native BlueSky MVP',MPPI:'MPPI · learned intruder predictor',RL:'PPO/SAC'},colors={MVP:'#77c6ff',MPPI:'#85e1b8',RL:'#f6bb75'};
+const present=policies.filter(k=>data.policies[k]);
+const $=id=>document.getElementById(id);const fleet=data.policies[present[0]];
+const ids=Object.keys(fleet?.frames[0]?.aircraft||{}), maxT=Math.max(0,...present.map(k=>data.policies[k].frames.at(-1).t));
+let chosen=ids.includes('KL001')?'KL001':ids[0],time=Math.min(maxT,Number(new URLSearchParams(location.hash.slice(1)).get('t'))||0),playing=false,lastStamp=null,vertical=false;
+const all=[];for(const k of present){const p=data.policies[k];if(!p)continue;
+ for(const f of p.frames)for(const a of Object.values(f.aircraft))all.push(a.xy);
+ for(const goal of Object.values(p.goals))all.push(goal)}
+const xmin=Math.min(...all.map(p=>p[1])),xmax=Math.max(...all.map(p=>p[1]));
+const ymin=Math.min(...all.map(p=>p[0])),ymax=Math.max(...all.map(p=>p[0]));
+const span=Math.max(xmax-xmin,ymax-ymin,15000)*1.18,cx=(xmin+xmax)/2,cy=(ymin+ymax)/2;
+$('scrub').max=maxT;for(const id of ids){const o=document.createElement('option');o.value=o.textContent=id;$('aircraft').append(o)}$('aircraft').value=chosen;
+// Same simulation clock for every panel: last recorded frame at or before `time`.
+function at(p){let f=p.frames[0];for(const g of p.frames){if(g.t>time)break;f=g}return f}
+function pxPerM(w,h){return Math.min((w-52)/span,(h-48)/span)}  // one scale for both axes and all panels
+function screen(p,w,h){const scale=pxPerM(w,h);return [w/2+(p[1]-cx)*scale,h/2-(p[0]-cy)*scale]}
+function back(ctx,w,h){ctx.clearRect(0,0,w,h);ctx.fillStyle='#0c192a';ctx.fillRect(0,0,w,h);ctx.lineWidth=1;ctx.strokeStyle='#203349';
+ for(let i=1;i<5;i++){ctx.beginPath();ctx.moveTo(w*i/5,0);ctx.lineTo(w*i/5,h);ctx.moveTo(0,h*i/5);ctx.lineTo(w,h*i/5);ctx.stroke()}}
+function map(canvas,p,k){const w=canvas.width,h=canvas.height,ctx=canvas.getContext('2d'),f=at(p);back(ctx,w,h);
+ for(const id of ids){ctx.beginPath();let seen=false;for(const frame of p.frames){if(frame.t>time)break;const obj=frame.aircraft[id];if(!obj)continue;const q=screen(obj.xy,w,h);if(seen)ctx.lineTo(...q);else{ctx.moveTo(...q);seen=true}}
+ ctx.strokeStyle=id===chosen?colors[k]:'#506781';ctx.globalAlpha=id===chosen?1:.27;ctx.lineWidth=id===chosen?3:1;ctx.stroke();ctx.globalAlpha=1}
+ const goal=p.goals[chosen];if(goal){const [gx,gy]=screen(goal,w,h);ctx.strokeStyle='#f7ce78';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(gx-8,gy);ctx.lineTo(gx+8,gy);ctx.moveTo(gx,gy-8);ctx.lineTo(gx,gy+8);ctx.stroke();ctx.fillStyle='#f7ce78';ctx.fillText('DESTINATION',gx+7,gy-10)}
+ for(const [id,obj] of Object.entries(f.aircraft)){const [x,y]=screen(obj.xy,w,h),on=id===chosen;
+ ctx.beginPath();ctx.arc(x,y,on?7:4,0,2*Math.PI);ctx.fillStyle=on?colors[k]:'#b1c7de';ctx.fill();
+ if(on){ctx.strokeStyle=colors[k];ctx.setLineDash([4,4]);ctx.beginPath();ctx.arc(x,y,5*1852*pxPerM(w,h),0,2*Math.PI);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='white';ctx.fillText(id,x+12,y-8)}}
+ const bar=10*1852*pxPerM(w,h);ctx.strokeStyle='#cfe0f2';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(12,h-14);ctx.lineTo(12+bar,h-14);ctx.stroke();ctx.fillStyle='#cfe0f2';ctx.fillText('10 NM · dashed ring = 5 NM protection zone',16+bar,h-10);
+ if(time>p.frames.at(-1).t){ctx.fillStyle='#f7ce78';ctx.fillText(`episode ended at t=${p.frames.at(-1).t} s`,12,36)}
+ ctx.fillStyle='#9bb1ca';ctx.font='12px system-ui';ctx.fillText('N ↑   Click an aircraft to select it',12,18)}
+function separation(canvas,p,k){const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;back(ctx,w,h);
+ const hi=Math.max(10,...present.flatMap(q=>data.policies[q].frames.map(f=>Math.min(f.min_sep_nm,40))));
+ const X=t=>40+(w-56)*t/Math.max(1,maxT),Y=d=>h-22-(h-38)*Math.min(d,hi)/hi;
+ ctx.strokeStyle='#f26d6d';ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(X(0),Y(5));ctx.lineTo(X(maxT),Y(5));ctx.stroke();ctx.setLineDash([]);
+ ctx.beginPath();let begun=false;for(const f of p.frames){if(f.t>time)break;const x=X(f.t),y=Y(f.min_sep_nm);if(begun)ctx.lineTo(x,y);else{ctx.moveTo(x,y);begun=true}}
+ ctx.strokeStyle=colors[k];ctx.lineWidth=2;ctx.stroke();
+ ctx.fillStyle='#a8bbcf';ctx.font='12px system-ui';ctx.fillText(`Min separation (NM), 0–${Math.round(hi)}`,9,15);ctx.fillText('5 NM',X(0)-34,Y(5)+4);ctx.fillText(`t (s) 0–${maxT}`,w-90,h-6)}
+function selectNearest(e,canvas,p,k){if(vertical && canvas.classList.contains('mainplot')||!vertical && canvas.classList.contains('preview'))return;
+ const rect=canvas.getBoundingClientRect(),x=(e.clientX-rect.left)*canvas.width/rect.width,y=(e.clientY-rect.top)*canvas.height/rect.height;
+ const f=at(p);let nearest=null,dist=1e9;for(const [id,obj] of Object.entries(f.aircraft)){const q=screen(obj.xy,canvas.width,canvas.height),d=Math.hypot(q[0]-x,q[1]-y);if(d<dist){dist=d;nearest=id}}
+ if(dist<25){chosen=nearest;$('aircraft').value=chosen;render()}}
+for(const k of policies){const p=data.policies[k],section=document.createElement('section');section.className='panel';
+ section.innerHTML=`<h2 style="color:${colors[k]}">${names[k]}</h2>`;
+ if(!p){section.innerHTML+='<div class="empty">Reserved for PPO/SAC: run experiment.py with --rl-model.<br>No simulated or invented results.</div>'}
+ else{const m=p.metrics;section.innerHTML+=`<div class="metrics">Native return: <b>${m.env_return}</b> · LoS events: <b>${m.loss_events}</b> · Closest: <b>${m.min_separation_nm} NM</b><br>Reached: <b>${m.reached}</b> · Path excess: <b>${m.mean_path_excess_nm} NM</b> · Distance: <b>${m.mean_distance_flown_nm} NM</b></div>`;
+ for(const c of ['mainplot','preview']){const canvas=document.createElement('canvas');canvas.className=c;canvas.width=760;canvas.height=c==='mainplot'?608:282;  // = CSS aspect-ratio 1.25 / 2.7, no stretching
+canvas.onclick=e=>selectNearest(e,canvas,p,k);section.append(canvas)}
+ const details=document.createElement('div');details.className='details';section.append(details)}$('grid').append(section)}
+function render(){for(const k of present){const p=data.policies[k];if(!p)continue;const panel=policies.indexOf(k),card=$('grid').children[panel],large=card.querySelector('.mainplot'),small=card.querySelector('.preview');
+ if(vertical){separation(large,p,k);map(small,p,k)}else{map(large,p,k);separation(small,p,k)}
+ const f=at(p),a=f.aircraft[chosen],g=p.goals[chosen],remaining=a&&g?Math.hypot(a.xy[0]-g[0],a.xy[1]-g[1])/1852:null;
+ card.querySelector('.details').textContent=`${chosen} · ${a?'Ground speed '+a.gs.toFixed(1)+' m/s ('+(a.gs/0.514444).toFixed(0)+' kt) · Min separation '+f.min_sep_nm.toFixed(2)+' NM':'not present'} · ${remaining!==null?'Distance to goal '+remaining.toFixed(1)+' NM':'Goal unavailable'} · t=${f.t} s`}
+ $('clock').textContent=`${Math.round(time)} / ${maxT} s`;$('scrub').value=time;$('horizontal').classList.toggle('active',!vertical);$('vertical').classList.toggle('active',vertical)}
+function tick(stamp){if(!playing)return;if(lastStamp===null)lastStamp=stamp;time=Math.min(maxT,time+Math.min(.1,(stamp-lastStamp)/1000)*Number($('speed').value));lastStamp=stamp;render();if(time>=maxT){playing=false;$('play').textContent='▶ Play'}else requestAnimationFrame(tick)}
+$('play').onclick=()=>{playing=!playing;if(playing){if(time>=maxT)time=0;lastStamp=null;$('play').textContent='⏸ Pause';requestAnimationFrame(tick)}else $('play').textContent='▶ Play'};
+$('restart').onclick=()=>{playing=false;time=0;$('play').textContent='▶ Play';render()};$('scrub').oninput=e=>{time=Number(e.target.value);render()};
+$('horizontal').onclick=()=>{vertical=false;render()};$('vertical').onclick=()=>{vertical=true;render()};$('aircraft').onchange=e=>{chosen=e.target.value;render()};render();
+</script></body></html>
