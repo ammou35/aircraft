@@ -48,35 +48,55 @@ def to_world(b, h):
     return np.stack((b[..., 0] * c - b[..., 1] * s, b[..., 0] * s + b[..., 1] * c), axis=-1)
 
 
-def rollout(own, actions, substeps, max_dhdg):
-    """BlueSky's ownship equations, vectorised over K action sequences.
+def rollout(own, actions, substeps, max_dhdg, block_steps=None):
+    """Predict aircraft trajectories using BlueSky's physical dynamics."""
 
-    own: xy (m), heading (rad), tas and tas_target (m/s), axmax (m/s^2),
-    bank (rad, ap.bankdef), simdt (s). actions: (K, N) in [-1, 1]; each
-    decision sets the target heading to heading + max_dhdg * a (HorizontalCR's
-    _get_action). Returns positions, headings and speeds after every simulator
-    step, shapes (K, N * substeps, 2), (K, N * substeps), (K, N * substeps).
-    """
     K, N = actions.shape
-    dt = own['simdt']
-    pos = np.repeat(np.asarray(own['xy'], float)[None], K, axis=0)
-    hdg = np.full(K, float(own['heading']))
-    tas = np.full(K, float(own['tas']))
+    dt = own["simdt"]
+
+    pos = np.repeat(np.asarray(own["xy"], float)[None], K, axis=0)
+    hdg = np.full(K, float(own["heading"]))
+    tas = np.full(K, float(own["tas"]))
+
     positions, headings, speeds = [], [], []
-    for t in range(N):
+
+    if block_steps is None:
+        block_steps = [substeps] * N
+
+    for t, duration in enumerate(block_steps):
         target = hdg + max_dhdg * actions[:, t]
-        for _ in range(substeps):
-            dv = own['tas_target'] - tas
-            tas = np.where(np.abs(dv) > dt * own['axmax'], tas + np.sign(dv) * own['axmax'] * dt,
-                           own['tas_target'])
-            rate = G0 * np.tan(own['bank']) / np.maximum(tas, 1e-8)
+
+        for _ in range(duration):
+            # Update airspeed.
+            dv = own["tas_target"] - tas
+            tas = np.where(
+                np.abs(dv) > dt * own["axmax"],
+                tas + np.sign(dv) * own["axmax"] * dt,
+                own["tas_target"]
+            )
+
+            # Update heading within the aircraft's turning limits.
+            rate = G0 * np.tan(own["bank"]) / np.maximum(tas, 1e-8)
             dh = wrap(target - hdg)
-            hdg = np.where(np.abs(dh) > dt * rate, hdg + dt * rate * np.sign(dh), target)
+
+            hdg = np.where(
+                np.abs(dh) > dt * rate,
+                hdg + dt * rate * np.sign(dh),
+                target
+            )
+
+            # Update position.
             pos = pos + velocity(hdg, tas) * dt
+
             positions.append(pos)
             headings.append(hdg)
             speeds.append(tas)
-    return np.stack(positions, axis=1), np.stack(headings, axis=1), np.stack(speeds, axis=1)
+
+    return (
+        np.stack(positions, axis=1),
+        np.stack(headings, axis=1),
+        np.stack(speeds, axis=1)
+    )
 
 
 def features(speed, dpsi, dspeed):
@@ -166,92 +186,205 @@ class Tracker:
 
 
 class MPPI:
-    """Path-integral MPC over `horizon` decisions of `substeps` simulator steps.
+    """MPPI with separation constraints and move blocking."""
 
-    Bounded controls (course: "Sampling in a bounded control space"): the
-    Gaussians live on a latent sequence Z, and the action is u = tanh(z) in
-    [-1, 1], so no clipping changes the sampling density. Reference p0 = N(0, Sigma),
-    proposal q = N(Z, Sigma), Sigma = noise^2 I. Per observation, `iterations`
-    times: Z_i = Z + eps_i; S~_i = S(tanh Z_i) + lambda * sum_k z_k Sigma^-1 eps_k;
-    w_i ~ exp(-(S~_i - min S~) / lambda); Z <- Z + sum_i w_i eps_i. Then
-    tanh(z_0) is applied and Z is shifted, repeating the last element.
+    def __init__(self, substeps, horizon, max_dhdg,
+                 noise=0.5, temperature=0.05,
+                 samples=256, iterations=2, seed=0,
+                 reward=NATIVE_REWARD,
+                 replan_steps=None, arrival_interval=None):
 
-    S is minus the native HorizontalCR reward summed at decision instants
-    (reach, drift, intrusion), stopping once the goal is reached, as the env
-    terminates. Any predicted separation below 5 NM + z * sigma_k at any
-    simulator step makes a sample infeasible (S = inf, zero weight).
-    """
+        self.substeps = substeps
+        self.horizon = horizon
+        self.max_dhdg = max_dhdg
 
-    def __init__(self, substeps, horizon, max_dhdg, z=2.0, noise=.5, temperature=.05,
-                 samples=256, iterations=2, seed=0, reward=NATIVE_REWARD):
-        self.substeps, self.horizon, self.max_dhdg, self.z = substeps, horizon, max_dhdg, z
-        self.noise, self.temperature = noise, temperature
-        self.samples, self.iterations = samples, iterations
+        self.replan_steps = substeps if replan_steps is None else replan_steps
+        self.arrival_interval = substeps if arrival_interval is None else arrival_interval
+
+        if self.replan_steps not in (1, substeps):
+            raise ValueError("Replan after one simulator step or one full block")
+
+        self.noise = noise
+        self.temperature = temperature
+        self.samples = samples
+        self.iterations = iterations
         self.reward = reward
+
         self.rng = np.random.default_rng(seed)
-        self.Z = np.zeros(horizon) # latent nominal sequence; u = tanh(z)
+
+        # Nominal latent control sequence.
+        self.Z = np.zeros(horizon)
+
+        # Track the remaining duration of the first control block.
+        self.phase = 0
+        self.first_target = None
+
         self.fallbacks = 0
 
     @property
     def steps(self):
         return self.substeps * self.horizon
 
-    def evaluate(self, own, goal, forecast, sigma, actions):
-        """Native cost S and predicted separation margin (m, inflated) per sequence."""
-        r = self.reward
-        pos, hdg, _ = rollout(own, actions, self.substeps, self.max_dhdg)
-        goal = np.asarray(goal, float)
-        K = len(actions)
-        active = np.ones(K, bool) # not yet terminated (goal not reached)
-        cost = np.zeros(K)
-        margin = np.full(K, np.inf)
-        intrusions = 0
+    @property
+    def block_steps(self):
+        """Control block durations over the prediction horizon."""
+
+        if self.phase == 0:
+            return [self.substeps] * self.horizon
+
+        return ([self.substeps - self.phase] + [self.substeps] * (self.horizon - 1) + [self.phase])
+
+    def evaluate(self, own, goal, forecast, sigma, actions,
+                 steps_until_reward=None):
+        """Evaluate flight efficiency and predicted separation."""
+
+        positions, headings, _ = rollout(
+            own, actions, self.substeps, self.max_dhdg,
+            block_steps=self.block_steps
+        )
+
+        if steps_until_reward is None:
+            steps_until_reward = self.arrival_interval
+
+        cost = np.zeros(len(actions))
+        min_separation = np.full(len(actions), np.inf)
+        active = np.ones(len(actions), dtype=bool)
+
+        previous_position = own["xy"]
+        previous_heading = own["heading"]
+        previous_turn = np.zeros(len(actions))
+
+        arrival_radius = self.reward["reach_m"]
+
         for k in range(self.steps):
-            if forecast.shape[1]:
-                dist = np.linalg.norm(pos[:, k, None] - forecast[k][None], axis=2)
-                inflated = dist.min(axis=1) - self.z * sigma[k]
-                margin = np.where(active, np.minimum(margin, inflated), margin)
-            if (k + 1) % self.substeps:
-                continue
+            position = positions[:, k]
 
-            # Decision instant: HorizontalCR's _get_reward.
-            to_goal = goal - pos[:, k]
-            reached = np.linalg.norm(to_goal, axis=1) < r['reach_m']
-            drift = np.abs(wrap(hdg[:, k] - np.arctan2(to_goal[:, 1], to_goal[:, 0])))
-            if forecast.shape[1]:
-                intrusions = np.sum(dist < r['intrusion_m'], axis=1)
-            reward = r['reach'] * reached + r['drift'] * drift + r['intrusion'] * intrusions
-            cost -= active * reward
-            active &= ~reached
-        return cost, margin
+            # Distance flown during this simulator step (NM).
+            distance_flown = np.linalg.norm(
+                position - previous_position, axis=1
+            ) / NM
 
-    def act(self, own, goal, forecast, sigma):
-        """Returns (action in [-1, 1], used_fallback)."""
-        inv = 1 / self.noise ** 2
-        best_feasible, best_margin = None, None # latent sequences for the fallback
+            # Distance remaining to the arrival zone (NM).
+            remaining = np.maximum(np.linalg.norm(goal - position, axis=1) - arrival_radius, 0) / NM
+
+            # Actual heading change and variation in turning.
+            turn = wrap(headings[:, k] - previous_heading)
+
+            cost += active * (distance_flown + 0.5 * remaining / self.steps + 0.1 * turn ** 2 + 0.1 * (turn - previous_turn) ** 2)
+
+            # Hard separation constraint: no additional safety margin.
+            if forecast.shape[1]:
+                distances = np.linalg.norm(
+                    position[:, None] - forecast[k][None], axis=2
+                )
+
+                min_separation = np.where(
+                    active,
+                    np.minimum(min_separation, distances.min(axis=1)),
+                    min_separation
+                )
+
+            # Match BlueSky-Gym's native arrival checks.
+            if (k + 1 - steps_until_reward) % self.arrival_interval == 0:
+                active &= (
+                    np.linalg.norm(goal - position, axis=1)
+                    >= arrival_radius
+                )
+
+            previous_position = position
+            previous_heading = headings[:, k]
+            previous_turn = turn
+
+        # Terminal cost: remaining distance after the prediction horizon.
+        cost += active * remaining
+
+        # Discourage unnecessary changes to the previous heading command.
+        if self.first_target is not None:
+            target_heading = own["heading"] + self.max_dhdg * actions[:, 0]
+
+            target_change = wrap(target_heading - self.first_target)
+
+            cost += 1.0 * target_change ** 2
+
+        return cost, min_separation
+
+    def act(self, own, goal, forecast, sigma, steps_until_reward=None):
+        """Optimize the control sequence and return its first action."""
+
+        # Preserve the previous target heading when replanning
+        # before the first control block has finished.
+        if self.phase:
+            remaining_turn = wrap(self.first_target - own["heading"]) / self.max_dhdg
+            self.Z[0] = np.arctanh(np.clip(remaining_turn, -0.999, 0.999))
+
+        best_feasible = None
+        best_margin = None
+
         for _ in range(self.iterations):
-            eps = self.noise * self.rng.standard_normal((self.samples, self.horizon))
-            Z = self.Z + eps # Gaussian in latent space (no clipping)
-            S, margin = self.evaluate(own, goal, forecast, sigma, np.tanh(Z))
-            feasible = margin >= SEPARATION
-            if feasible.any():
-                i = np.argmin(np.where(feasible, S, np.inf))
-                if best_feasible is None or S[i] < best_feasible[0]:
-                    best_feasible = (S[i], Z[i])
-                # Importance correction log(p0/q) in latent space: lambda * z_nom^T Sigma^-1 eps.
-                S_tilde = S[feasible] + self.temperature * inv * eps[feasible] @ self.Z
-                w = np.exp(-(S_tilde - S_tilde.min()) / self.temperature)
-                self.Z = self.Z + (w / w.sum()) @ eps[feasible]
-            j = np.argmax(margin)
-            if best_margin is None or margin[j] > best_margin[0]:
-                best_margin = (margin[j], Z[j])
+            # Sample candidate control sequences in latent space.
+            noise = self.noise * self.rng.standard_normal((self.samples, len(self.Z)))
 
-        # Feasibility check of the updated sequence, then fallback.
-        _, margin = self.evaluate(own, goal, forecast, sigma, np.tanh(self.Z)[None])
+            candidates = self.Z + noise
+
+            costs, margins = self.evaluate(own, goal, forecast, sigma, np.tanh(candidates), steps_until_reward)
+
+            feasible = margins >= SEPARATION
+
+            if feasible.any():
+
+                # Keep the best feasible candidate for the fallback.
+                i = np.argmin(np.where(feasible, costs, np.inf))
+
+                if best_feasible is None or costs[i] < best_feasible[0]:
+                    best_feasible = (costs[i], candidates[i])
+
+                # Importance sampling correction.
+                corrected_cost = (
+                    costs[feasible]
+                    + self.temperature
+                    * (noise[feasible] @ self.Z)
+                    / self.noise**2
+                )
+
+                # MPPI weighted update.
+                weights = np.exp(
+                    -(corrected_cost - corrected_cost.min())
+                    / self.temperature
+                )
+
+                self.Z += (weights / weights.sum()) @ noise[feasible]
+
+            # Emergency fallback if no feasible trajectory exists.
+            i = np.argmax(margins)
+
+            if best_margin is None or margins[i] > best_margin[0]:
+                best_margin = (margins[i], candidates[i])
+
+        # Verify the feasibility of the updated control sequence.
+        _, margin = self.evaluate(own, goal, forecast, sigma, np.tanh(self.Z)[None], steps_until_reward)
+
         fallback = bool(margin[0] < SEPARATION)
+
         if fallback:
             self.fallbacks += 1
-            self.Z = (best_feasible or best_margin)[1].copy() # Best feasible sample if any, else the sample with the largest separation margin.
+            self.Z = (best_feasible or best_margin)[1].copy()
+
+        # Execute only the first action.
         action = np.tanh(self.Z[0])
-        self.Z = np.append(self.Z[1:], self.Z[-1]) # warm start: shift, repeat last
+
+        self.first_target = own["heading"] + self.max_dhdg * action
+
+        # Shift the nominal sequence as simulation time advances.
+        if self.replan_steps == self.substeps:
+            self.Z = np.append(self.Z[1:], 0.0)
+
+        else:
+            if self.phase == 0:
+                self.Z = np.append(self.Z, 0.0)
+
+            self.phase = (self.phase + 1) % self.substeps
+
+            if self.phase == 0:
+                self.Z = self.Z[1:]
+
         return np.array([action]), fallback
