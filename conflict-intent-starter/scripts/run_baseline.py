@@ -5,6 +5,7 @@ import sys
 import time
 import argparse
 import numpy as np
+from functools import partial
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from conflict_intent import evaluate, predictors  # noqa: E402
@@ -30,7 +31,23 @@ CONTROLLERS = {"direct (no avoidance)": "direct", "MVP": "mvp",
 #         out[f"{n}|{name}"] = s
 # (ROOT / "results" / "baseline.json").write_text(json.dumps(out, indent=1))
 
-def run_comparison(seeds, episode_count):
+def load_controller(model):
+    """Load the selected checkpoint and return its named MPPI predictor."""
+    if model == "logistic":
+        path = ROOT / "results" / "intent_model.npz"
+        with np.load(path) as saved:
+            params = dict(saved)
+        return "MPPI, learned logistic", partial(predictors.learned, params)
+
+    if model == "mlp":
+        from scripts.train_intent_mlp import learned, load_model
+
+        return "MPPI, learned MLP", partial(learned, load_model())
+
+    raise ValueError(f"Unknown model: {model}")
+
+
+def run_comparison(seeds, episode_count, controllers):
     """Return per-seed and pooled summaries for all densities and controllers."""
     results = {
         "seeds": seeds,
@@ -42,7 +59,7 @@ def run_comparison(seeds, episode_count):
     for density in DENSITIES:
         direct_time = evaluate.batch(seeds[0], 1, density, "direct")["time"][0]
 
-        for name, controller in CONTROLLERS.items():
+        for name, controller in controllers.items():
             key = f"{density}|{name}"
             batches = []
             results["per_seed"][key] = {}
@@ -71,17 +88,12 @@ def run_comparison(seeds, episode_count):
     return results
 
 def main():
-    """Read run settings and write the multi-seed comparison to a separate file."""
+    """Choose which models to compare and save the results."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "episodes", nargs="?", type=int, default=200,
-        help="episodes per seed and density",
-    )
+    parser.add_argument("episodes", nargs="?", type=int, default=200)
     parser.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
-    parser.add_argument(
-        "--output", type=pathlib.Path,
-        default=ROOT / "results" / "task1_baselines.json",
-    )
+    parser.add_argument("--model", choices=("logistic", "mlp", "both"))
+    parser.add_argument("--output", type=pathlib.Path)
     args = parser.parse_args()
 
     if args.episodes < 1:
@@ -89,9 +101,22 @@ def main():
     if len(set(args.seeds)) != len(args.seeds):
         parser.error("seeds must be distinct")
 
-    results = run_comparison(args.seeds, args.episodes)
-    args.output.write_text(json.dumps(results, indent=2) + "\n")
-    print(f"Results saved to {args.output}")
+    controllers = CONTROLLERS.copy()
+    if args.model:
+        models = ("logistic", "mlp") if args.model == "both" else (args.model,)
+        for model in models:
+            try:
+                name, controller = load_controller(model)
+            except FileNotFoundError:
+                script = "train_intent.py" if model == "logistic" else "train_intent_mlp.py"
+                parser.error(f"Train {model} first with python scripts/{script}")
+            controllers[name] = controller
+
+    filename = f"task3_{args.model}.json" if args.model else "task1_baselines.json"
+    output = args.output or ROOT / "results" / filename
+    results = run_comparison(args.seeds, args.episodes, controllers)
+    output.write_text(json.dumps(results, indent=2) + "\n")
+    print(f"Results saved to {output}")
 
 if __name__ == "__main__":
     main()

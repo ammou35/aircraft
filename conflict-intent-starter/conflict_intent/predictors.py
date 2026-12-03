@@ -97,9 +97,19 @@ def features(ep, i, w=24):
     return jnp.concatenate([x, jax.nn.one_hot(st, 3), ep["kind"][:, None].astype(x.dtype)], -1)
 
 
-def learned(params, ep, i):
-    """YOUR PART (task 2). Return branch_modes(ep, i) and the probability of each branch.
+# def learned(params, ep, i):
+#     """YOUR PART (task 2). Return branch_modes(ep, i) and the probability of each branch.
 
-    The signature adds `params`, so use it as  partial(learned, params).
-    """
-    raise NotImplementedError("task 2: fit a classifier on make_dataset.py's output")
+#     The signature adds `params`, so use it as  partial(learned, params).
+#     """
+#     raise NotImplementedError("task 2: fit a classifier on make_dataset.py's output")
+
+def branch_logits(params, features):
+    """Standardize the features and return one score per branch."""
+    standardized = (features - params["mean"]) / params["scale"]
+    return standardized @ params["weights"] + params["bias"]
+
+def learned(params, ep, i):
+    """Return three possible paths per intruder and their learned probabilities."""
+    probabilities = jax.nn.softmax(branch_logits(params, features(ep, i)), axis=-1)
+    return branch_modes(ep, i), probabilities
