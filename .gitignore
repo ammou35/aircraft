@@ -1,4 +1,18 @@
-
-/.venv/
+# Local environments and dependencies
+.venv/
 /external/
 /runtime/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Generated training data and model checkpoints
+/conflict-intent-starter/results/intent_data.npz
+/conflict-intent-starter/results/intent_model.npz
+/conflict-intent-starter/results/intent_mlp.npz
+
+# Generated calibration plots and smoke-test output
+/conflict-intent-starter/results/intent_calibration.png
+/conflict-intent-starter/results/intent_mlp_calibration.png
+/conflict-intent-starter/results/task3_smoke.json

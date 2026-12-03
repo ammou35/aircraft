@@ -11,7 +11,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from conflict_intent import evaluate, predictors  # noqa: E402
 
 # M = int(sys.argv[1]) if len(sys.argv) > 1 else 200
-DENSITIES = (6, 12, 18)
+DENSITIES = (6, 12, 18, 24)
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CONTROLLERS = {"direct (no avoidance)": "direct", "MVP": "mvp",
                "MPPI, constant velocity": predictors.constant_velocity,
@@ -47,7 +47,7 @@ def load_controller(model):
     raise ValueError(f"Unknown model: {model}")
 
 
-def run_comparison(seeds, episode_count, controllers):
+def run_comparison(seeds, episode_count, controllers, *, densities=DENSITIES, branch_probs=None):
     """Return per-seed and pooled summaries for all densities and controllers."""
     results = {
         "seeds": seeds,
@@ -56,8 +56,8 @@ def run_comparison(seeds, episode_count, controllers):
         "pooled": {},
     }
 
-    for density in DENSITIES:
-        direct_time = evaluate.batch(seeds[0], 1, density, "direct")["time"][0]
+    for density in densities:
+        direct_time = evaluate.batch(seeds[0], 1, density, "direct", branch_probs=branch_probs)["time"][0]
 
         for name, controller in controllers.items():
             key = f"{density}|{name}"
@@ -66,7 +66,7 @@ def run_comparison(seeds, episode_count, controllers):
 
             for seed in seeds:
                 start = time.perf_counter()
-                metrics = evaluate.batch(seed, episode_count, density, controller)
+                metrics = evaluate.batch(seed, episode_count, density, controller, branch_probs=branch_probs)
                 batches.append(metrics)
 
                 summary = evaluate.summary(metrics, direct_time)
@@ -92,6 +92,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("episodes", nargs="?", type=int, default=200)
     parser.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
+    parser.add_argument("--densities", nargs="+", type=int, choices=(6, 12, 18, 24), default=DENSITIES)
     parser.add_argument("--model", choices=("logistic", "mlp", "both"))
     parser.add_argument("--output", type=pathlib.Path)
     args = parser.parse_args()
@@ -114,7 +115,7 @@ def main():
 
     filename = f"task3_{args.model}.json" if args.model else "task1_baselines.json"
     output = args.output or ROOT / "results" / filename
-    results = run_comparison(args.seeds, args.episodes, controllers)
+    results = run_comparison(args.seeds, args.episodes, controllers, densities=args.densities)
     output.write_text(json.dumps(results, indent=2) + "\n")
     print(f"Results saved to {output}")
 

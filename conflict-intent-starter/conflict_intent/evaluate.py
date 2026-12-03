@@ -13,10 +13,10 @@ from .predictors import DT_PLAN, SUB
 N_DEC = int(sec.T1 / DT_PLAN) - 1
 
 
-def episode(key, n, controller, sep_cost=mppi.separation_cost):
+def episode(key, n, controller, sep_cost=mppi.separation_cost, *, branch_probs=None):
     """controller: "direct", "mvp", or a predictor function for MPPI."""
     k_tr, k_c = jax.random.split(key)
-    ep = sec.sample_traffic(k_tr, n)
+    ep = sec.sample_traffic(k_tr, n, branch_probs=branch_probs)
     mean0 = jnp.broadcast_to(mppi.U0, (mppi.N_KNOT, 2))
 
     def dec(carry, x):
@@ -61,8 +61,8 @@ def episode(key, n, controller, sep_cost=mppi.separation_cost):
                 done=done, dev=dev, traj=tr, dist=d, plans=plans, ep=ep)
 
 
-def batch(seed, m, n, controller, sep_cost=mppi.separation_cost, chunk=25):
-    f = jax.jit(jax.vmap(lambda k: {a: v for a, v in episode(k, n, controller, sep_cost).items()
+def batch(seed, m, n, controller, sep_cost=mppi.separation_cost, chunk=25, *, branch_probs=None):
+    f = jax.jit(jax.vmap(lambda k: {a: v for a, v in episode(k, n, controller, sep_cost, branch_probs=branch_probs).items()
                                     if a not in ("traj", "dist", "plans", "ep")}))
     keys = jax.random.split(jax.random.PRNGKey(seed), m)
     out = [jax.device_get(f(keys[i:i + chunk])) for i in range(0, m, chunk)]
