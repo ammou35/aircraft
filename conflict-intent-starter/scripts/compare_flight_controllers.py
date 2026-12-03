@@ -44,6 +44,8 @@ def compare_flights(reference, learned):
 def run_comparison(seeds, episodes, densities, learned_controllers):
     """Return summaries and paired episode outcomes for each density."""
     controllers = {
+        "direct": "direct",
+        "mvp": "mvp",
         CONSTANT: predictors.constant_velocity,
         **learned_controllers,
         TRUE_BRANCH: predictors.true_branch,
@@ -93,7 +95,7 @@ def run_comparison(seeds, episodes, densities, learned_controllers):
         paired = {
             name: {
                 reference: compare_flights(pooled[reference], pooled[name])
-                for reference in (CONSTANT, TRUE_BRANCH)
+                for reference in controllers if reference not in learned_controllers
             }
             for name in learned_controllers
         }
@@ -111,7 +113,7 @@ def main():
     """Read experiment settings, run Task 3, and save the comparison."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("episodes", nargs="?", type=int, default=200)
-    parser.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
+    parser.add_argument("--seeds", nargs="+", type=int, default=[610, 611, 612])
     parser.add_argument(
         "--densities", nargs="+", type=int,
         choices=(6, 12, 18), default=[6, 12, 18],
