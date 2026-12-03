@@ -77,7 +77,7 @@ def sample_traffic(key, n, noise=1.0, *, branch_probs=None):
     t_in = T0 + 90.0 * (slots % N_SLOT) + jax.random.uniform(ks[1], (n,), minval=-20., maxval=20.) + 20.
     kind = jax.random.bernoulli(ks[2], 0.5, (n,)).astype(jnp.int32)
     # branch = jax.random.categorical(ks[3], jnp.log(P_BRANCH[stream, kind]))
-    branch_probs = P_BRANCH if branch_probs is None else branch_probs
+    branch_probs = P_BRANCH if branch_probs is None else jnp.asarray(branch_probs)
     branch = jax.random.categorical(ks[3], jnp.log(branch_probs[stream, kind]))
     v0 = (450. + 12. * jax.random.normal(ks[4], (n,))) * KT
     land = branch == LAND[stream]

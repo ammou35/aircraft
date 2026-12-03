@@ -46,6 +46,20 @@ def load_controller(model):
 
     raise ValueError(f"Unknown model: {model}")
 
+def compare_flights(reference, learned):
+    """Compare safety and flight time on matched episodes."""
+    both_completed = reference["done"] & learned["done"]
+    time_change = learned["time"][both_completed] - reference["time"][both_completed]
+
+    return {
+        "saved": int((reference["los"] & ~learned["los"]).sum()),
+        "made_worse": int((~reference["los"] & learned["los"]).sum()),
+        "both_completed": int(both_completed.sum()),
+        "mean_delay_change_seconds": (
+            float(time_change.mean()) if time_change.size else None
+        ),
+    }
+
 
 def run_comparison(seeds, episode_count, controllers, *, densities=DENSITIES, branch_probs=None):
     """Return per-seed and pooled summaries for all densities and controllers."""
@@ -54,11 +68,12 @@ def run_comparison(seeds, episode_count, controllers, *, densities=DENSITIES, br
         "episodes_per_seed": episode_count,
         "per_seed": {},
         "pooled": {},
+        "paired": {},
     }
 
     for density in densities:
         direct_time = evaluate.batch(seeds[0], 1, density, "direct", branch_probs=branch_probs)["time"][0]
-
+        pooled_by_controller = {}
         for name, controller in controllers.items():
             key = f"{density}|{name}"
             batches = []
@@ -84,7 +99,16 @@ def run_comparison(seeds, episode_count, controllers, *, densities=DENSITIES, br
                 for metric in batches[0]
             }
             results["pooled"][key] = evaluate.summary(pooled, direct_time)
+            pooled_by_controller[name] = pooled
 
+        for name in ("MPPI, learned logistic", "MPPI, learned MLP"):
+            if name not in pooled_by_controller:
+                continue
+
+            results["paired"][f"{density}|{name}"] = {
+                reference: compare_flights(pooled_by_controller[reference], pooled_by_controller[name],)
+                for reference in ("MPPI, constant velocity", "MPPI, true branch")
+            }
     return results
 
 def main():

@@ -20,6 +20,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("intruders", nargs="?", type=int, choices=(6, 12, 18), default=12)
 parser.add_argument("episodes", nargs="?", type=int, default=25)
 parser.add_argument("--seed", type=int, default=610)
+parser.add_argument("--regime", choices=("nominal", "shifted"))
 parser.add_argument("--results", nargs="+", type=pathlib.Path)
 parser.add_argument("--output", type=pathlib.Path, default=ROOT / "explorer.html")
 args = parser.parse_args()
@@ -40,28 +41,53 @@ def load_results(paths):
         "logistic": "MPPI, learned logistic",
     }
     combined = {}
+    paired = {}
+    branch_probs = None
     for path in paths:
         data = json.loads(path.read_text())
+        if "regimes" in data:
+            if args.regime is None or len(paths) != 1:
+                parser.error("For Task 5, supply one results file and --regime nominal or shifted.")
+            regime = data["regimes"][args.regime]
+            branch_probs = np.asarray(regime["branch_probabilities"], dtype=np.float32)
+            data = regime["closed_loop"]
         if "densities" in data:
             rows = {
                 f"{density}|{names.get(name, name)}": summary["pooled"]
                 for density, entry in data["densities"].items()
                 for name, summary in entry["summary"].items()
             }
+            comparisons = {
+                f"{density}|{names.get(name, name)}": references
+                for density, entry in data["densities"].items()
+                for name, references in entry.get("paired", {}).items()
+            }
         else:
             rows = data.get("pooled", data)
+            comparisons = data.get("paired", {})
 
         if combined.keys() & rows.keys():
             parser.error("Choose one aggregate result per density and controller.")
         combined.update(rows)
+        for key, references in comparisons.items():
+            density, name = key.split("|", 1)
+            if name != "MPPI, learned MLP":
+                continue
 
-    return combined
+            comparison = references.get("MPPI, constant velocity")
+            if comparison is None:
+                comparison = references.get("constant_velocity")
+
+            if comparison is not None:
+                paired[int(density)] = comparison
+
+        return combined, paired, branch_probs
 
 
 default_results = ROOT / "results" / "task3_mlp.json"
 if not default_results.exists():
     default_results = ROOT / "results" / "baseline.json"
-base = load_results(args.results or ([default_results] if default_results.exists() else []))
+base, paired, branch_probs = load_results(args.results or ([default_results] if default_results.exists() else []))
 
 try:
     learned_controller = partial(learned, load_model())
@@ -90,7 +116,7 @@ keys = jax.random.split(jax.random.PRNGKey(args.seed), M)
 res, ep = {}, None
 
 for name, (_, controller) in CTRL.items():
-    run = jax.jit(jax.vmap(lambda key, c=controller: evaluate.episode(key, N, c)))
+    run = jax.jit(jax.vmap(lambda key, c=controller: evaluate.episode(key, N, c, branch_probs=branch_probs)))
     batches = [jax.device_get(run(keys[i:i + 25])) for i in range(0, M, 25)]
 
     res[name] = {
@@ -205,6 +231,7 @@ payload = {
     "ctrl": {name: {"title": title} for name, (title, _) in CTRL.items()},
     "eps": eps,
     "base": base,
+    "paired": paired,
 }
 
 template = (ROOT / "scripts" / "explorer_template.html").read_text()
