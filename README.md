@@ -25,14 +25,14 @@ delay gap is recovered too, with comparable safety.
 | | `scripts/make_figures.py`: `gap.png`, `hedging.png` |
 
 Changes to the kit's explorer, each needed for our maps:
-- `build_explorer.py`: the maps show constant velocity, learned and true branch. It
+- `build_explorer.py`: the maps show MVP, constant velocity, learned and true branch. It
   exports what the learned predictor believes, and the charts read `intent.json`.
-- `explorer_template.html`, four edits:
+- `explorer_template.html`, four small edits:
   - a `branches` view draws each intruder's three futures with opacity equal to their
     probability;
   - chart colors follow the map order;
   - the "one random seed" sentence is updated;
-  - the first map's plan is drawn in full, because it is MPPI now and no longer MVP.
+  - four maps instead of three (MVP is back as the first, its plan still cut short).
 
 ## Formulation
 

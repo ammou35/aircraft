@@ -2,12 +2,12 @@
 
 Usage: build_explorer.py [intruders] [episodes]
 
-To add your own controller, add one line to CTRL. The page shows up to three maps; the
+To add your own controller, add one line to CTRL. The page shows one map per controller; the
 results charts show every controller found in results/baseline.json.
 The episodes are the first ones of seed 0, as in run_baseline.py. The few that are shown
 are chosen because the controllers disagree on them. They are not typical.
 
-Ours: the maps are constant velocity, learned intent and true branch. On the learned
+Ours: the maps are MVP, constant velocity, learned intent and true branch. On the learned
 map, each intruder's three branch futures are drawn with an opacity equal to their
 predicted probability. The charts read results/intent.json (run_intent.py).
 """
@@ -30,11 +30,12 @@ M = int(sys.argv[2]) if len(sys.argv) > 2 else 200
 params = {k: jnp.asarray(v) for k, v in np.load(ROOT / "results" / "predictor.npz").items()}
 # key -> (title, controller, how it pictures the others' future: "straight", "branches" or "route")
 CTRL = {
+    "mvp": ("MVP (geometric rule)", "mvp", "straight"),
     "cv": ("MPPI, constant velocity", predictors.constant_velocity, "straight"),
     "learned": ("MPPI, learned intent", partial(predictors.learned, params), "branches"),
     "branch": ("MPPI, true branch", predictors.true_branch, "route"),
 }
-A, B, C = CTRL     # A: guesses straight lines, B: predicts the branch, C: knows it
+A, B, C = "cv", "learned", "branch"     # A: guesses straight lines, B: predicts the branch, C: knows it
 learned_jit = jax.jit(partial(predictors.learned, params))
 
 keys = jax.random.split(jax.random.PRNGKey(0), M)
@@ -53,7 +54,7 @@ count = {k: int(v.sum()) for k, v in los.items()}
 def first(mask, order, n, taken):
     idx = [int(i) for i in order if mask[i] and int(i) not in taken][:n]
     taken.update(idx)
-    return idx
+    return sorted(idx)      # buttons in ascending episode number
 
 
 taken = set()
