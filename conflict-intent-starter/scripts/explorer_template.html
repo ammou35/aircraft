@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Where are the others going?</title>
+<style>
+:root{color-scheme:light;--page:#f5f4f1;--card:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--ink3:#7b7a74;--line:#e1e0db;--air:#ebeae5;--airline:#d4d2ca;--plane:#52514e;--c0:#eb6834;--c1:#2a78d6;--c2:#1baf7a;--c3:#8f8d86;--crit:#d03b3b;--good:#0a7d0a;--wash:rgba(208,59,59,.09)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--page:#111110;--card:#1a1a19;--ink:#f0efec;--ink2:#c3c2b7;--ink3:#93928a;--line:#32322f;--air:#242422;--airline:#3d3d39;--plane:#c3c2b7;--c0:#d95926;--c1:#3987e5;--c2:#199e70;--c3:#8a8981;--crit:#e66767;--good:#4cc04c;--wash:rgba(230,103,103,.13)}}
+:root[data-theme=dark]{color-scheme:dark;--page:#111110;--card:#1a1a19;--ink:#f0efec;--ink2:#c3c2b7;--ink3:#93928a;--line:#32322f;--air:#242422;--airline:#3d3d39;--plane:#c3c2b7;--c0:#d95926;--c1:#3987e5;--c2:#199e70;--c3:#8a8981;--crit:#e66767;--good:#4cc04c;--wash:rgba(230,103,103,.13)}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1240px;margin:0 auto;padding:36px 20px 72px}
+h1{font-size:clamp(1.7rem,3.6vw,2.5rem);line-height:1.12;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+h2{font-size:1.25rem;letter-spacing:-.01em;margin:52px 0 4px}.lede{max-width:68ch;color:var(--ink2);margin:0 0 22px;font-size:1.05rem}.sub{max-width:72ch;color:var(--ink2);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.eps{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}.eps button{flex:1 1 170px;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink2);font:inherit;font-size:.86rem;line-height:1.3;cursor:pointer}
+.eps b{display:block;color:var(--ink);font-size:.95rem}.eps button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--c1);outline-offset:2px}
+.maps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.map{overflow:hidden}.map canvas{display:block;width:100%;aspect-ratio:1}
+.hd{padding:12px 14px 0;display:flex;align-items:center;gap:9px;font-weight:600}.sw{width:12px;height:12px;border-radius:50%;flex:none}
+.ft{padding:0 14px 13px;display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:.9rem;color:var(--ink2);font-variant-numeric:tabular-nums}
+.ft strong{font-size:1.25rem;color:var(--ink);letter-spacing:-.01em}.bad{color:var(--crit);font-weight:600}.ok{color:var(--good);font-weight:600}
+.bar{position:sticky;top:0;z-index:3;display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:10px 14px;margin:0 0 14px}
+.bar button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:7px 16px;background:var(--ink);color:var(--card);cursor:pointer;min-width:86px}.bar button.g{background:none;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.bar input[type=range]{flex:1 1 180px;accent-color:var(--ink);min-width:120px}.bar label{font-size:.9rem;color:var(--ink2);display:flex;gap:6px;align-items:center;white-space:nowrap}#clock{font-variant-numeric:tabular-nums;min-width:4.2em;text-align:right;font-weight:600}
+.key{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:.88rem;color:var(--ink2);margin:12px 2px 0}.key span{display:inline-flex;align-items:center;gap:8px}.key svg{flex:none}
+.tl{padding:14px 14px 6px;margin-top:14px;position:relative}.tl h3,.ch h3{margin:0 0 2px;font-size:.98rem}.tl p,.ch p{margin:0 0 6px;font-size:.88rem;color:var(--ink2)}svg text{font:12px system-ui,-apple-system,"Segoe UI",sans-serif;fill:var(--ink2)}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:14px}.ch{padding:16px 16px 8px}
+#tip{position:fixed;pointer-events:none;z-index:9;background:var(--ink);color:var(--card);font-size:.84rem;line-height:1.4;padding:6px 10px;border-radius:7px;opacity:0;max-width:260px}
+details{margin-top:14px}summary{cursor:pointer;color:var(--ink2);font-size:.92rem}.tw{overflow-x:auto}table{border-collapse:collapse;font-size:.9rem;margin-top:8px;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:5px 18px 5px 0;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--ink2);font-weight:500}
+.tabs{display:none}
+@media(max-width:820px){main{padding:24px 16px 56px}.charts{grid-template-columns:1fr}.maps{grid-template-columns:1fr}.map:not(.on){display:none}.tabs{display:flex;gap:6px;margin:0 0 10px}.tabs button{flex:1;font:inherit;font-size:.84rem;line-height:1.2;padding:8px 6px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink2);cursor:pointer}.tabs button[aria-pressed=true]{border-color:var(--ink);color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}.eps{flex-wrap:nowrap;overflow-x:auto;padding:2px}.eps button{flex:0 0 200px}.bar{gap:10px}}
+</style></head><body><main>
+<h1>Where are the others going?</h1>
+<p class="lede">One aircraft crosses a sector from south to north. The others fly to a fix, where each takes one of three routes, and it cannot see which. The maps show the same traffic with three controllers. Dashed lines are where each controller thinks the others will be over the next three minutes.</p>
+<div class="eps" id="eps" role="group" aria-label="Episode"></div>
+<div class="bar card"><button id="play">Play</button><button id="jump" class="g">Closest approach</button><input type="range" id="t" min="0" max="100" step="0.1" value="0" aria-label="Time"><span id="clock"></span><label><input type="checkbox" id="truth"> show where they really go</label></div>
+<div class="tabs" id="tabs" role="group" aria-label="Controller"></div>
+<div class="maps" id="maps"></div>
+<div class="key" id="key"></div>
+<div class="tl card"><h3>Distance to the nearest aircraft (NM)</h3><p>Below 5 NM is a loss of separation; a dot marks each one. Drag to move through time.</p><div class="key" id="key1" style="margin:0 0 6px"></div><svg id="tl" width="100%" height="200" role="img" aria-label="Distance to the nearest aircraft over time"></svg></div>
+<h2>Over all the episodes</h2><p class="sub" id="sum"></p>
+<div class="charts"><div class="ch card"><h3>Loss of separation</h3><p>Share of episodes, with 95% intervals</p><svg id="g1" width="100%" height="290" role="img" aria-label="Loss of separation by number of intruders"></svg></div><div class="ch card"><h3>Delay</h3><p>Seconds relative to a direct flight at 450 kt</p><svg id="g2" width="100%" height="290" role="img" aria-label="Delay by number of intruders"></svg></div></div>
+<div class="key" id="key2"></div><details><summary>Table of the results</summary><div class="tw" id="tab"></div></details>
+<div id="tip"></div></main>
+<script>
+const D=__DATA__,$=i=>document.getElementById(i),K=Object.keys(D.ctrl),R=D.half;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let cur=0,fr=0,play=false,last=0,tab=K.length-2;
+const E=()=>D.eps[cur],T=()=>Math.max(...K.map(k=>E().ctrl[k].x.length-1));
+const lerp=(a,f)=>{const i=Math.max(0,Math.min(a.length-1,Math.floor(f))),j=Math.min(a.length-1,i+1);return a[i]+(a[j]-a[i])*Math.min(1,Math.max(0,f-i))};
+const mmss=f=>{const s=Math.round(f*D.dt);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+D.eps.forEach((e,i)=>{const b=document.createElement('button');b.innerHTML=`<b>Episode ${e.id}</b>${e.why}`;b.onclick=()=>load(i);$('eps').append(b)});
+K.forEach((k,i)=>{const d=document.createElement('div');d.className='map card';d.innerHTML=`<div class="hd"><i class="sw" style="background:var(--c${i})"></i>${D.ctrl[k].title}</div><canvas aria-label="Map, ${D.ctrl[k].title}" role="img"></canvas><div class="ft"><span data-s></span><span data-r style="text-align:right"></span></div>`;$('maps').append(d);
+ const b=document.createElement('button');b.textContent=D.ctrl[k].title;b.onclick=()=>{tab=i;tabs();draw()};$('tabs').append(b)});
+const maps=[...document.querySelectorAll('.map')];
+function tabs(){maps.forEach((m,i)=>m.classList.toggle('on',i===tab));[...$('tabs').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===tab))}
+function plane(c,x,y,a,s,fill,ring){c.save();c.translate(x,y);c.rotate(-a);c.beginPath();c.moveTo(s*1.25,0);c.lineTo(-s*.8,s*.78);c.lineTo(-s*.38,0);c.lineTo(-s*.8,-s*.78);c.closePath();c.lineJoin='round';c.lineWidth=3;c.strokeStyle=ring;c.stroke();c.fillStyle=fill;c.fill();c.restore()}
+function drawMap(ci){const k=K[ci],cv=maps[ci].querySelector('canvas'),w=cv.clientWidth;if(!w)return;const dpr=devicePixelRatio||1;if(cv.width!==Math.round(w*dpr)){cv.width=cv.height=Math.round(w*dpr)}
+ const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,w);const X=x=>(x+R)/(2*R)*w,Y=y=>(R-y)/(2*R)*w,S=w/(2*R),N=D.net,e=E(),q=e.ctrl[k],col=css('--c'+ci),card=css('--card'),f=fr,nf=q.x.length-1,ff=Math.min(f,nf);
+ // airways
+ c.lineCap='round';c.lineWidth=3*S;c.strokeStyle=css('--air');for(let s=0;s<3;s++){for(const p of N.exit[s]){c.beginPath();c.moveTo(X(N.entry[s][0]),Y(N.entry[s][1]));c.lineTo(X(N.fix[s][0]),Y(N.fix[s][1]));c.lineTo(X(p[0]),Y(p[1]));c.stroke()}}
+ c.lineWidth=1;c.strokeStyle=css('--airline');c.setLineDash([2,6]);c.beginPath();c.moveTo(X(0),Y(-55));c.lineTo(X(0),Y(55));c.stroke();c.setLineDash([]);
+ c.font='600 10.5px system-ui';for(let s=0;s<3;s++){const x=X(N.fix[s][0]),y=Y(N.fix[s][1]);c.fillStyle=css('--ink3');c.beginPath();c.moveTo(x,y-5);c.lineTo(x+5,y+4);c.lineTo(x-5,y+4);c.closePath();c.fill();c.fillText(N.name[s],x+(s===0?-14:-4),y-10)}
+ c.fillStyle=css('--ink2');c.beginPath();c.arc(X(0),Y(55),3.5,0,7);c.fill();c.font='600 10.5px system-ui';c.fillText('GOAL',X(0)+8,Y(55)+4);
+ const ox=lerp(q.x,ff),oy=lerp(q.y,ff);
+ // protected zone and trail
+ const others=[];for(const it of e.intr){const i=Math.floor(f);if(it.a[i]!=='1')continue;const x=lerp(it.x,f),y=lerp(it.y,f);const j=Math.min(it.x.length-2,i);const vx=it.x[j+1]-it.x[j],vy=it.y[j+1]-it.y[j];others.push({it,x,y,vx,vy,d:Math.hypot(x-ox,y-oy)})}
+ const near=f<=nf&&others.length?others.reduce((a,b)=>a.d<b.d?a:b):null,hit=near&&near.d<5;
+ c.beginPath();c.arc(X(ox),Y(oy),5*S,0,7);c.globalAlpha=hit?.22:.13;c.fillStyle=hit?css('--crit'):col;c.fill();c.globalAlpha=1;c.lineWidth=1.25;c.strokeStyle=hit?css('--crit'):col;c.stroke();
+ c.lineWidth=2.5;c.lineJoin='round';c.strokeStyle=col;c.beginPath();c.moveTo(X(q.x[0]),Y(q.y[0]));for(let a=1;a<=Math.floor(ff);a++)c.lineTo(X(q.x[a]),Y(q.y[a]));c.lineTo(X(ox),Y(oy));c.stroke();
+ // what the controller believes about the others, 18 frames = 180 s
+ for(const o of others){const j=Math.floor(f);if(Math.hypot(o.x-ox,o.y-oy)>42)continue;const show=(kind,style)=>{c.beginPath();c.moveTo(X(o.x),Y(o.y));if(kind==='straight')c.lineTo(X(o.x+o.vx*18),Y(o.y+o.vy*18));else for(let a=j+1;a<=j+18&&a<o.it.x.length&&o.it.a[a]==='1';a++)c.lineTo(X(o.it.x[a]),Y(o.it.y[a]));style();c.stroke();c.setLineDash([]);c.globalAlpha=1};
+  if($('truth').checked)show('route',()=>{c.lineWidth=4;c.strokeStyle=css('--ink3');c.globalAlpha=.32});
+  if(f<=nf)show(D.ctrl[k].view,()=>{c.lineWidth=1.4;c.strokeStyle=css('--plane');c.setLineDash([3,4])})}
+ // own plan
+ if(f<nf){const p=q.p[Math.min(q.p.length-1,Math.floor(f))];c.beginPath();c.moveTo(X(ox),Y(oy));const m=ci===0?Math.min(p.length,14):p.length;for(let a=0;a<m;a+=2)c.lineTo(X(p[a]),Y(p[a+1]));c.lineWidth=2;c.strokeStyle=col;c.globalAlpha=.55;c.setLineDash([1,5]);c.stroke();c.setLineDash([]);c.globalAlpha=1}
+ for(const o of others){plane(c,X(o.x),Y(o.y),Math.atan2(o.vy,o.vx),5.2,o===near&&hit?css('--crit'):css('--plane'),card)}
+ const j=Math.max(0,Math.min(nf-1,Math.floor(ff)));plane(c,X(ox),Y(oy),Math.atan2(q.y[j+1]-q.y[j],q.x[j+1]-q.x[j]),8,col,card);
+ if(near&&near.d<9){c.strokeStyle=hit?css('--crit'):css('--ink3');c.lineWidth=1.25;c.beginPath();c.moveTo(X(ox),Y(oy));c.lineTo(X(near.x),Y(near.y));c.stroke();const t=near.d.toFixed(1)+' NM';c.font='600 12px system-ui';const tw=c.measureText(t).width,right=ox<20,tx=right?X(ox)+5*S+10:X(ox)-5*S-tw-16;c.fillStyle=card;c.globalAlpha=.92;c.fillRect(tx-4,Y(oy)-10,tw+8,19);c.globalAlpha=1;c.fillStyle=hit?css('--crit'):css('--ink');c.fillText(t,tx,Y(oy)+4)}
+ const st=maps[ci].querySelector('[data-s]'),r=maps[ci].querySelector('[data-r]'),del=Math.round(q.time-D.t_direct);
+ st.innerHTML=`closest <strong>${q.min.toFixed(1)}</strong> NM<br>${q.los?'<span class="bad">✕ loss of separation</span>':'<span class="ok">✓ separated</span>'}`;r.innerHTML=q.done?`<strong>${del>0?'+':del<0?'−':''}${Math.abs(del)}</strong> s<br>delay`:`<span class="bad">did not arrive</span>`}
+const NS='http://www.w3.org/2000/svg',el=(s,n,a,t)=>{const x=document.createElementNS(NS,n);for(const k in a)x.setAttribute(k,a[k]);if(t!=null)x.textContent=t;s.append(x);return x};
+let tlx=null,head=null;
+function timeline(){const s=$('tl');s.replaceChildren();const W=s.clientWidth,H=200,l=34,r=12,t=8,b=26,mx=T(),x=f=>l+(W-l-r)*f/mx,cap=30,y=d=>t+(H-t-b)*(1-Math.min(d,cap)/cap);tlx={l,r,W,mx};
+ el(s,'rect',{x:l,y:y(5),width:W-l-r,height:y(0)-y(5),fill:'var(--wash)'});for(const d of [0,10,20,30]){el(s,'line',{x1:l,x2:W-r,y1:y(d),y2:y(d),stroke:'var(--line)'});el(s,'text',{x:l-8,y:y(d)+4,'text-anchor':'end'},d===30?'30+':d)}
+ el(s,'line',{x1:l,x2:W-r,y1:y(5),y2:y(5),stroke:'var(--crit)','stroke-width':1.25});el(s,'text',{x:W-r-4,y:y(5)+14,'text-anchor':'end'},'5 NM');
+ const st=W<560?24:12;for(let f=0;f<=mx;f+=st)el(s,'text',{x:x(f),y:H-8,'text-anchor':x(f)>W-r-14?'end':'middle'},mmss(f));
+ K.forEach((k,i)=>{const d=E().ctrl[k].d;el(s,'path',{d:d.map((v,f)=>(f?'L':'M')+x(f).toFixed(1)+','+y(v).toFixed(1)).join(''),fill:'none',stroke:`var(--c${i})`,'stroke-width':2,'stroke-linejoin':'round'});const m=d.indexOf(Math.min(...d));if(E().ctrl[k].los)el(s,'circle',{cx:x(m),cy:y(d[m]),r:5,fill:`var(--c${i})`,stroke:'var(--card)','stroke-width':2})});
+ head=el(s,'line',{y1:t,y2:H-b,stroke:'var(--ink)','stroke-width':1.25});place()}
+function place(){if(!head)return;const x=tlx.l+(tlx.W-tlx.l-tlx.r)*Math.min(1,fr/tlx.mx);head.setAttribute('x1',x);head.setAttribute('x2',x)}
+function draw(){K.forEach((_,i)=>drawMap(i));$('t').value=fr;$('clock').textContent=mmss(fr)+' min';place()}
+function closest(){const bad=K.filter(k=>E().ctrl[k].los);const k=bad.includes(K[1])?K[1]:(bad[0]||K[1]);const d=E().ctrl[k].d;return d.indexOf(Math.min(...d))}
+function load(i){cur=i;play=false;$('play').textContent='Play';[...$('eps').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===i));$('t').max=T();fr=Math.max(0,closest()-9);timeline();draw()}
+function tick(ts){if(!play)return;fr+=Math.min(.1,(ts-last)/1000)*6;last=ts;if(fr>=T()){fr=T();play=false;$('play').textContent='Replay'}draw();requestAnimationFrame(tick)}
+$('play').onclick=()=>{if(fr>=T())fr=0;play=!play;$('play').textContent=play?'Pause':'Play';last=performance.now();if(play){if(reduce){fr=Math.min(T(),fr+3);play=false;$('play').textContent='Step';draw()}else requestAnimationFrame(tick)}};
+$('jump').onclick=()=>{play=false;$('play').textContent='Play';fr=closest();draw()};$('t').oninput=()=>{play=false;$('play').textContent='Play';fr=+$('t').value;draw()};$('truth').onchange=draw;
+{const s=$('tl');let on=false;const go=e=>{const b=s.getBoundingClientRect();fr=Math.max(0,Math.min(T(),(e.clientX-b.left-tlx.l)/(tlx.W-tlx.l-tlx.r)*tlx.mx));play=false;$('play').textContent='Play';draw()};s.style.cursor='ew-resize';s.style.touchAction='pan-y';s.onpointerdown=e=>{on=true;s.setPointerCapture(e.pointerId);go(e)};s.onpointermove=e=>on&&go(e);s.onpointerup=s.onpointercancel=()=>on=false}
+$('key').innerHTML=`<span><svg width="26" height="10"><line x1="1" x2="25" y1="5" y2="5" stroke="var(--plane)" stroke-width="1.4" stroke-dasharray="3 4"/></svg>where the controller thinks they will be</span><span><svg width="26" height="10"><line x1="2" x2="25" y1="5" y2="5" stroke="var(--c1)" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round"/></svg>its own plan</span><span><svg width="18" height="18"><circle cx="9" cy="9" r="7.5" fill="var(--c1)" fill-opacity=".13" stroke="var(--c1)"/></svg>5 NM around it</span><span><svg width="26" height="10"><line x1="1" x2="25" y1="5" y2="5" stroke="var(--ink3)" stroke-opacity=".4" stroke-width="4"/></svg>where they really go (checkbox)</span>`;
+$('key1').innerHTML=K.map((k,i)=>`<span><svg width="22" height="10"><line x1="1" x2="21" y1="5" y2="5" stroke="var(--c${i})" stroke-width="2"/></svg>${D.ctrl[k].title}</span>`).join('');
+// results
+const tip=$('tip'),show=(e,h)=>{tip.innerHTML=h;tip.style.opacity=1;const w=tip.offsetWidth;tip.style.left=Math.min(innerWidth-w-8,e.clientX+14)+'px';tip.style.top=(e.clientY-12)+'px'},hide=()=>tip.style.opacity=0;
+const B={};for(const key in D.base){const [n,name]=key.split('|');(B[name]??={})[n]=D.base[key]}
+const NAMES=Object.keys(B).filter(n=>!n.startsWith('direct'));const style=n=>n==='MVP'?0:n.includes('constant')?1:n.includes('true branch')?2:3;
+function chart(id,val,lo,hi,fmt,ymin,ymax,step,unit){const s=$(id);s.replaceChildren();const W=s.clientWidth,H=290,l=42,r=14,t=10,b=44,ds=Object.keys(B[NAMES[0]]),bw=(W-l-r)/ds.length,y=v=>t+(H-t-b)*(1-(v-ymin)/(ymax-ymin));
+ for(let v=ymin;v<=ymax+1e-9;v+=step){el(s,'line',{x1:l,x2:W-r,y1:y(v),y2:y(v),stroke:v===0?'var(--ink3)':'var(--line)'});el(s,'text',{x:l-8,y:y(v)+4,'text-anchor':'end'},fmt(v))}
+ ds.forEach((d,i)=>{const cx=l+bw*(i+.5);el(s,'text',{x:cx,y:H-24,'text-anchor':'middle'},d);NAMES.forEach((n,j)=>{const q=B[n][d],x=cx+(j-(NAMES.length-1)/2)*Math.min(26,bw/(NAMES.length+1)),c=`var(--c${style(n)})`;if(lo)el(s,'line',{x1:x,x2:x,y1:y(q[lo]),y2:y(q[hi]),stroke:c,'stroke-width':2,'stroke-linecap':'round'});else el(s,'line',{x1:x,x2:x,y1:y(0),y2:y(q[val]),stroke:c,'stroke-width':2});el(s,'circle',{cx:x,cy:y(q[val]),r:5.5,fill:c,stroke:'var(--card)','stroke-width':2});const h=el(s,'rect',{x:x-12,y:t,width:24,height:H-t-b,fill:'transparent'});h.onpointermove=e=>show(e,`<b>${n}</b><br>${d} intruders: ${fmt(q[val])}${unit}${lo?` (${fmt(q[lo])} to ${fmt(q[hi])})`:''}`);h.onpointerleave=hide})});el(s,'text',{x:l+(W-l-r)/2,y:H-5,'text-anchor':'middle'},'intruders in the sector')}
+function results(){if(!NAMES.length){$('sum').textContent='Run scripts/run_baseline.py, then rebuild this page.';return}
+ const any=B[NAMES[0]],m=Object.values(any)[0].n,dl=NAMES.flatMap(n=>Object.values(B[n]).map(q=>q.delay));$('sum').textContent=`The ${D.eps.length} episodes above have ${D.n} other aircraft and were picked out of ${D.m} because the controllers disagree on them, so they are not typical. These charts use all ${m} episodes at each traffic level, with one random seed.`;
+ const top=Math.max(...NAMES.flatMap(n=>Object.values(B[n]).map(q=>q.hi))),ym=Math.ceil(top*10)/10;chart('g1','los','lo','hi',v=>Math.round(v*100)+'%',0,ym,ym>.4?.1:.05,'');const lo=Math.floor(Math.min(0,...dl)/20)*20,hi=Math.ceil(Math.max(...dl)/20)*20;chart('g2','delay',null,null,v=>String(Math.round(v)).replace('-','−'),lo,hi,20,' s');
+ $('key2').innerHTML=NAMES.map(n=>`<span><i class="sw" style="background:var(--c${style(n)})"></i>${n}${n.includes('exact')?' (no predictor can reach this)':''}</span>`).join('');
+ $('tab').innerHTML='<table><tr><th>Intruders</th><th>Controller</th><th>Loss of separation</th><th>95% interval</th><th>Delay</th></tr>'+Object.keys(any).map(d=>Object.keys(B).map(n=>{const q=B[n][d];return `<tr><td>${d}</td><td>${n}</td><td>${(100*q.los).toFixed(1)}%</td><td>${(100*Math.max(0,q.lo)).toFixed(0)} to ${(100*q.hi).toFixed(0)}%</td><td>${Math.round(q.delay)} s</td></tr>`}).join('')).join('')+'</table>'}
+tabs();load(0);results();addEventListener('resize',()=>{timeline();draw();results()});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
+</script></body></html>
