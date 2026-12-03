@@ -23,6 +23,7 @@ U0 = jnp.array([0.0, 450 * KT])
 R_MARGIN = 0.7      # plan for 5.7 NM, so that noise does not eat the last tenth
 W_SEP = 60.0        # NM of cost per step fully inside the zone
 W_DH, W_V = 0.6, 0.3
+W_DH, W_V = 1.2, 0.3
 
 TK = jnp.linspace(0.0, H - 1, N_KNOT)
 
